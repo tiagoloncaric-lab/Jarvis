@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.A.R.V.I.S. | Control de Horas Laborales</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#131c2e',
+                            900: '#0b1120',
+                            950: '#060a14',
+                        },
+                        jarvis: {
+                            cyan: '#06b6d4',
+                            emerald: '#10b981',
+                            glow: 'rgba(6, 182, 212, 0.15)'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans antialiased min-h-screen selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Contenedor de Notificaciones Toast -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Modal de Confirmación Personalizado -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl shadow-cyan-950/30 transform transition-all">
+            <div class="flex items-center gap-3 text-amber-400 mb-3">
+                <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                </svg>
+                <h3 id="modal-title" class="text-lg font-semibold text-white">Confirmar acción</h3>
+            </div>
+            <p id="modal-message" class="text-slate-400 text-sm mb-6 leading-relaxed">¿Estás seguro de realizar esta acción?</p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition-colors">
+                    Cancelar
+                </button>
+                <button id="modal-confirm" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium transition-colors shadow-lg shadow-rose-950/50">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barra Superior -->
+    <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 p-0.5 shadow-lg shadow-cyan-500/20">
+                    <div class="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
+                        <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                        J.A.R.V.I.S. <span class="text-cyan-400 font-normal hidden sm:inline">| TimeTracker</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Sistema Automatizado de Jornadas Laborales</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="exportToCSV()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 text-cyan-400 text-xs sm:text-sm font-medium transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span class="hidden sm:inline">Exportar CSV</span>
+                    <span class="sm:hidden">CSV</span>
+                </button>
+                <button onclick="confirmClearAll()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-950/70 border border-rose-900/50 text-rose-400 text-xs sm:text-sm font-medium transition-all" title="Borrar todos los registros">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                    <span class="hidden sm:inline">Limpiar</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+
+        <!-- Tarjetas de Resumen Automático -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Hoy -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full -mr-8 -mt-8"></div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Horas Hoy</span>
+                    <span class="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    </span>
+                </div>
+                <div id="stat-today-hours" class="text-2xl sm:text-3xl font-bold font-mono text-white">0h 00m</div>
+                <div id="stat-today-decimal" class="text-xs text-cyan-400 mt-1 font-mono">0.00 hrs decimales</div>
+            </div>
+
+            <!-- Semana Actual -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-full -mr-8 -mt-8"></div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Semana Actual</span>
+                    <span class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    </span>
+                </div>
+                <div id="stat-week-hours" class="text-2xl sm:text-3xl font-bold font-mono text-white">0h 00m</div>
+                <div id="stat-week-decimal" class="text-xs text-indigo-400 mt-1 font-mono">0.00 hrs decimales</div>
+            </div>
+
+            <!-- Mes Actual -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full -mr-8 -mt-8"></div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Mes Actual</span>
+                    <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    </span>
+                </div>
+                <div id="stat-month-hours" class="text-2xl sm:text-3xl font-bold font-mono text-white">0h 00m</div>
+                <div id="stat-month-decimal" class="text-xs text-emerald-400 mt-1 font-mono">0.00 hrs decimales</div>
+            </div>
+
+            <!-- Ganancia Estimada (Filtrada/Mes) -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full -mr-8 -mt-8"></div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Ganancia (Vista Actual)</span>
+                    <span class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </span>
+                </div>
+                <div id="stat-earnings" class="text-2xl sm:text-3xl font-bold font-mono text-emerald-400 truncate">$ 0,00</div>
+                <div id="stat-filtered-hours" class="text-xs text-slate-400 mt-1">Total vista: 0h 00m</div>
+            </div>
+        </section>
+
+        <!-- Panel Operativo: Temporizador en Vivo + Formulario Rápido -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Módulo 1: Temporizador en Vivo (Fichar Entrada / Salida) -->
+            <div class="lg:col-span-5 bg-gradient-to-b from-slate-900 to-slate-900/80 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-xl">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span id="live-indicator" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                            <h2 class="text-base font-semibold text-white">Fichaje en Tiempo Real</h2>
+                        </div>
+                        <span id="live-status-badge" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 font-medium">
+                            En espera
+                        </span>
+                    </div>
+
+                    <div class="bg-slate-950/90 border border-slate-800/90 rounded-2xl p-6 text-center my-4">
+                        <div id="timer-display" class="text-4xl sm:text-5xl font-bold font-mono tracking-wider text-cyan-400">
+                            00:00:00
+                        </div>
+                        <p id="timer-start-info" class="text-xs text-slate-500 mt-2">
+                            Presiona "Fichar Entrada" para iniciar tu turno
+                        </p>
+                    </div>
+
+                    <div class="space-y-3 mb-5">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-400 mb-1">Proyecto o tarea en curso (opcional)</label>
+                            <input type="text" id="live-note" placeholder="Ej. Desarrollo Frontend, Guardia..." 
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <button id="btn-clock-in" onclick="startLiveTimer()" 
+                        class="w-full py-3 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm transition-all shadow-lg shadow-cyan-950/60 flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+                        Fichar Entrada
+                    </button>
+
+                    <button id="btn-clock-out" onclick="stopAndSaveLiveTimer()" disabled
+                        class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-semibold text-sm transition-all shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 001 1h4a1 1 0 001-1V8a1 1 0 00-1-1H8z" clip-rule="evenodd"/></svg>
+                        Fichar Salida y Guardar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Módulo 2: Formulario Rápido Manual / Edición -->
+            <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <div class="flex items-center justify-between mb-5">
+                    <h2 id="form-title" class="text-base font-semibold text-white flex items-center gap-2">
+                        <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                        Registrar Jornada Manualmente
+                    </h2>
+                    <button id="btn-cancel-edit" onclick="resetForm()" class="hidden text-xs text-amber-400 hover:text-amber-300 font-medium underline">
+                        Cancelar edición
+                    </button>
+                </div>
+
+                <form id="shift-form" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="edit-id" value="">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="input-date" class="block text-xs font-medium text-slate-400 mb-1.5">Fecha *</label>
+                            <input type="date" id="input-date" required
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+
+                        <div>
+                            <label for="input-start" class="block text-xs font-medium text-slate-400 mb-1.5">Hora de Entrada *</label>
+                            <input type="time" id="input-start" required value="09:00"
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+
+                        <div>
+                            <label for="input-end" class="block text-xs font-medium text-slate-400 mb-1.5">Hora de Salida *</label>
+                            <input type="time" id="input-end" required value="17:00"
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="input-break" class="block text-xs font-medium text-slate-400 mb-1.5">Descanso (minutos)</label>
+                            <input type="number" id="input-break" min="0" max="720" value="0" placeholder="0"
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+
+                        <div>
+                            <label for="input-rate" class="block text-xs font-medium text-slate-400 mb-1.5">Tarifa / hora (ARS $)</label>
+                            <input type="number" id="input-rate" min="0" step="0.01" placeholder="Ej. 5000"
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+
+                        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3.5 py-2 flex flex-col justify-center">
+                            <span class="text-[11px] text-slate-400">Cálculo previo:</span>
+                            <div class="flex items-baseline justify-between">
+                                <span id="preview-duration" class="text-sm font-bold font-mono text-cyan-400">8h 00m</span>
+                                <span id="preview-pay" class="text-xs font-mono text-emerald-400">$ 0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end pt-1">
+                        <div class="sm:col-span-8">
+                            <label for="input-note" class="block text-xs font-medium text-slate-400 mb-1.5">Nota o Proyecto (opcional)</label>
+                            <input type="text" id="input-note" placeholder="Ej. Cliente Alpha, Horas extras, Turno noche..."
+                                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition-colors">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <button type="submit" id="btn-submit-form"
+                                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-semibold text-sm transition-all shadow-lg shadow-cyan-950/40">
+                                Guardar Jornada
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Módulo 3: Historial y Filtros -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+            <div class="p-5 sm:p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-semibold text-white">Historial de Jornadas</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Los turnos que cruzan la medianoche se calculan automáticamente.</p>
+                </div>
+
+                <!-- Filtros -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <select id="filter-period" onchange="renderRecords()"
+                        class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                        <option value="all">Todos los registros</option>
+                        <option value="month" selected>Este mes</option>
+                        <option value="week">Esta semana</option>
+                        <option value="today">Solo hoy</option>
+                    </select>
+
+                    <input type="month" id="filter-month-picker" onchange="handleMonthPickerChange()"
+                        class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                </div>
+            </div>
+
+            <!-- Tabla Responsiva -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-800/80 bg-slate-950/50 text-[11px] uppercase tracking-wider text-slate-400">
+                            <th class="py-3.5 px-4 sm:px-6">Fecha</th>
+                            <th class="py-3.5 px-4">Horario</th>
+                            <th class="py-3.5 px-4">Descanso</th>
+                            <th class="py-3.5 px-4">Total Horas</th>
+                            <th class="py-3.5 px-4">Tarifa / Total</th>
+                            <th class="py-3.5 px-4">Proyecto / Nota</th>
+                            <th class="py-3.5 px-4 sm:px-6 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-tbody" class="divide-y divide-slate-800/60 text-sm">
+                        <!-- Filas generadas dinámicamente -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Estado Vacío -->
+            <div id="empty-state" class="hidden py-12 px-4 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-800/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <p class="text-slate-300 font-medium text-sm">No hay registros en este período</p>
+                <p class="text-slate-500 text-xs mt-1">Usa el temporizador en vivo o el formulario superior para cargar tus horas.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // ESTADO Y CONSTANTES DE LA APLICACIÓN
+        // ==========================================
+        const STORAGE_KEY_RECORDS = 'jarvis_work_records_v1';
+        const STORAGE_KEY_LIVE = 'jarvis_live_timer_v1';
+        const STORAGE_KEY_DEFAULT_RATE = 'jarvis_default_rate_v1';
+
+        let records = [];
+        let liveTimerInterval = null;
+        let liveSession = null; // { startTimestamp: number, dateStr: string, startTimeStr: string }
+
+        // ==========================================
+        // INICIALIZACIÓN
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromStorage();
+            initFormDefaults();
+            attachPreviewListeners();
+            restoreLiveTimerIfRunning();
+            updateAll();
+        });
+
+        function loadFromStorage() {
+            try {
+                const savedRecords = localStorage.getItem(STORAGE_KEY_RECORDS);
+                records = savedRecords ? JSON.parse(savedRecords) : [];
+
+                const savedRate = localStorage.getItem(STORAGE_KEY_DEFAULT_RATE);
+                if (savedRate) {
+                    document.getElementById('input-rate').value = savedRate;
+                }
+            } catch (e) {
+                console.error('Error leyendo localStorage:', e);
+                records = [];
+            }
+        }
+
+        function saveRecordsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records));
+            } catch (e) {
+                showToast('Error al guardar en el navegador', 'error');
+            }
+        }
+
+        function initFormDefaults() {
+            const todayStr = getLocalTodayISO();
+            document.getElementById('input-date').value = todayStr;
+            document.getElementById('filter-month-picker').value = todayStr.slice(0, 7);
+            updateFormPreview();
+        }
+
+        function attachPreviewListeners() {
+            ['input-start', 'input-end', 'input-break', 'input-rate'].forEach(id => {
+                document.getElementById(id).addEventListener('input', updateFormPreview);
+            });
+        }
+
+        // ==========================================
+        // UTILIDADES DE FECHA Y CÁLCULO DE HORAS
+        // ==========================================
+        function getLocalTodayISO() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function formatTimeHHMM(dateObj) {
+            return `${String(dateObj.getHours()).padStart(2, '0')}:${String(dateObj.getMinutes()).padStart(2, '0')}`;
+        }
+
+        /**
+         * Calcula minutos netos trabajados manejando turnos nocturnos (cruce de medianoche)
+         */
+        function calculateNetMinutes(startTimeStr, endTimeStr, breakMinutes = 0) {
+            const [startH, startM] = startTimeStr.split(':').map(Number);
+            const [endH, endM] = endTimeStr.split(':').map(Number);
+
+            let startTotal = startH * 60 + startM;
+            let endTotal = endH * 60 + endM;
+
+            // Si la hora de salida es menor que la de entrada, cruzó la medianoche (+24h)
+            if (endTotal < startTotal) {
+                endTotal += 24 * 60;
+            }
+
+            const grossMinutes = endTotal - startTotal;
+            const netMinutes = Math.max(0, grossMinutes - (Number(breakMinutes) || 0));
+            return {
+                netMinutes,
+                isOvernight: (endH * 60 + endM) < startTotal
+            };
+        }
+
+        function formatDurationHuman(totalMinutes) {
+            const mins = Math.round(totalMinutes);
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return `${h}h ${String(m).padStart(2, '0')}m`;
+        }
+
+        function formatCurrencyARS(amount) {
+            return new Intl.NumberFormat('es-AR', {
+                style: 'currency',
+                currency: 'ARS',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(amount || 0);
+        }
+
+        function formatDateDisplay(isoDate) {
+            const [y, m, d] = isoDate.split('-');
+            const dateObj = new Date(Number(y), Number(m) - 1, Number(d));
+            const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+            return `${days[dateObj.getDay()]} ${d}/${m}/${y}`;
+        }
+
+        // Obtiene el lunes de la semana actual en formato YYYY-MM-DD
+        function getStartOfCurrentWeekISO() {
+            const now = new Date();
+            const day = now.getDay(); // 0 = Dom, 1 = Lun...
+            const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+            const monday = new Date(now.getFullYear(), now.getMonth(), diff);
+            const y = monday.getFullYear();
+            const m = String(monday.getMonth() + 1).padStart(2, '0');
+            const d = String(monday.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        // ==========================================
+        // TEMPORIZADOR EN VIVO (FICHAR ENTRADA/SALIDA)
+        // ==========================================
+        function restoreLiveTimerIfRunning() {
+            try {
+                const savedLive = localStorage.getItem(STORAGE_KEY_LIVE);
+                if (savedLive) {
+                    liveSession = JSON.parse(savedLive);
+                    if (liveSession && liveSession.startTimestamp) {
+                        if (liveSession.note) {
+                            document.getElementById('live-note').value = liveSession.note;
+                        }
+                        activateLiveUI();
+                        startTickInterval();
+                    }
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function startLiveTimer() {
+            if (liveSession) return;
+
+            const now = new Date();
+            liveSession = {
+                startTimestamp: now.getTime(),
+                dateStr: getLocalTodayISO(),
+                startTimeStr: formatTimeHHMM(now),
+                note: document.getElementById('live-note').value.trim()
+            };
+
+            localStorage.setItem(STORAGE_KEY_LIVE, JSON.stringify(liveSession));
+            activateLiveUI();
+            startTickInterval();
+            showToast(`Turno iniciado a las ${liveSession.startTimeStr}`, 'success');
+        }
+
+        function activateLiveUI() {
+            document.getElementById('btn-clock-in').disabled = true;
+            document.getElementById('btn-clock-in').classList.add('opacity-50', 'cursor-not-allowed');
+            document.getElementById('btn-clock-out').disabled = false;
+
+            const indicator = document.getElementById('live-indicator');
+            indicator.classList.remove('bg-slate-600');
+            indicator.classList.add('bg-emerald-400', 'animate-ping');
+
+            const badge = document.getElementById('live-status-badge');
+            badge.textContent = 'Turno activo';
+            badge.className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
+
+            document.getElementById('timer-start-info').textContent = 
+                `Entrada fichada hoy a las ${liveSession.startTimeStr} hs`;
+        }
+
+        function startTickInterval() {
+            if (liveTimerInterval) clearInterval(liveTimerInterval);
+            updateTimerDisplay();
+            liveTimerInterval = setInterval(updateTimerDisplay, 1000);
+        }
+
+        function updateTimerDisplay() {
+            if (!liveSession) return;
+            const elapsedMs = Math.max(0, Date.now() - liveSession.startTimestamp);
+            const totalSeconds = Math.floor(elapsedMs / 1000);
+
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+
+            document.getElementById('timer-display').textContent = 
+                `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function stopAndSaveLiveTimer() {
+            if (!liveSession) return;
+
+            const now = new Date();
+            const endTimeStr = formatTimeHHMM(now);
+            const noteInput = document.getElementById('live-note').value.trim();
+            const defaultRate = parseFloat(document.getElementById('input-rate').value) || 0;
+
+            // Calcular minutos reales transcurridos (mínimo 1 minuto si fue muy breve)
+            const elapsedMinutes = Math.max(1, Math.round((now.getTime() - liveSession.startTimestamp) / 60000));
+            const totalPay = (elapsedMinutes / 60) * defaultRate;
+
+            const newRecord = {
+                id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+                date: liveSession.dateStr,
+                startTime: liveSession.startTimeStr,
+                endTime: endTimeStr,
+                breakMinutes: 0,
+                netMinutes: elapsedMinutes,
+                rate: defaultRate,
+                totalPay: totalPay,
+                note: noteInput || 'Fichaje en vivo',
+                isOvernight: endTimeStr < liveSession.startTimeStr
+            };
+
+            records.unshift(newRecord);
+            saveRecordsToStorage();
+
+            // Resetear estado en vivo
+            clearInterval(liveTimerInterval);
+            liveTimerInterval = null;
+            liveSession = null;
+            localStorage.removeItem(STORAGE_KEY_LIVE);
+
+            document.getElementById('btn-clock-in').disabled = false;
+            document.getElementById('btn-clock-in').classList.remove('opacity-50', 'cursor-not-allowed');
+            document.getElementById('btn-clock-out').disabled = true;
+            document.getElementById('timer-display').textContent = '00:00:00';
+            document.getElementById('timer-start-info').textContent = 'Presiona "Fichar Entrada" para iniciar tu turno';
+            document.getElementById('live-note').value = '';
+
+            const indicator = document.getElementById('live-indicator');
+            indicator.className = 'w-2.5 h-2.5 rounded-full bg-slate-600';
+
+            const badge = document.getElementById('live-status-badge');
+            badge.textContent = 'En espera';
+            badge.className = 'text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 font-medium';
+
+            updateAll();
+            showToast(`Jornada guardada: ${formatDurationHuman(elapsedMinutes)}`, 'success');
+        }
+
+        // ==========================================
+        // FORMULARIO MANUAL Y EDICIÓN
+        // ==========================================
+        function updateFormPreview() {
+            const start = document.getElementById('input-start').value;
+            const end = document.getElementById('input-end').value;
+            const breakMins = parseInt(document.getElementById('input-break').value, 10) || 0;
+            const rate = parseFloat(document.getElementById('input-rate').value) || 0;
+
+            if (!start || !end) return;
+
+            const { netMinutes, isOvernight } = calculateNetMinutes(start, end, breakMins);
+            const pay = (netMinutes / 60) * rate;
+
+            document.getElementById('preview-duration').textContent = 
+                formatDurationHuman(netMinutes) + (isOvernight ? ' (+1d)' : '');
+            document.getElementById('preview-pay').textContent = formatCurrencyARS(pay);
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const editId = document.getElementById('edit-id').value;
+            const date = document.getElementById('input-date').value;
+            const startTime = document.getElementById('input-start').value;
+            const endTime = document.getElementById('input-end').value;
+            const breakMinutes = parseInt(document.getElementById('input-break').value, 10) || 0;
+            const rate = parseFloat(document.getElementById('input-rate').value) || 0;
+            const note = document.getElementById('input-note').value.trim();
+
+            const { netMinutes, isOvernight } = calculateNetMinutes(startTime, endTime, breakMinutes);
+
+            if (netMinutes <= 0) {
+                showToast('El tiempo neto trabajado debe ser mayor a 0 minutos.', 'error');
+                return;
+            }
+
+            // Recordar tarifa por hora para comodidad del usuario
+            if (rate > 0) {
+                localStorage.setItem(STORAGE_KEY_DEFAULT_RATE, String(rate));
+            }
+
+            const totalPay = (netMinutes / 60) * rate;
+
+            if (editId) {
+                const idx = records.findIndex(r => r.id === editId);
+                if (idx !== -1) {
+                    records[idx] = {
+                        ...records[idx],
+                        date,
+                        startTime,
+                        endTime,
+                        breakMinutes,
+                        netMinutes,
+                        rate,
+                        totalPay,
+                        note,
+                        isOvernight
+                    };
+                    showToast('Registro actualizado correctamente', 'success');
+                }
+            } else {
+                const newRecord = {
+                    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+                    date,
+                    startTime,
+                    endTime,
+                    breakMinutes,
+                    netMinutes,
+                    rate,
+                    totalPay,
+                    note,
+                    isOvernight
+                };
+                records.unshift(newRecord);
+                showToast('Jornada registrada con éxito', 'success');
+            }
+
+            // Ordenar cronológicamente descendente (fecha y hora de entrada)
+            records.sort((a, b) => {
+                const cmpDate = b.date.localeCompare(a.date);
+                return cmpDate !== 0 ? cmpDate : b.startTime.localeCompare(a.startTime);
+            });
+
+            saveRecordsToStorage();
+            resetForm();
+            updateAll();
+        }
+
+        function editRecord(id) {
+            const rec = records.find(r => r.id === id);
+            if (!rec) return;
+
+            document.getElementById('edit-id').value = rec.id;
+            document.getElementById('input-date').value = rec.date;
+            document.getElementById('input-start').value = rec.startTime;
+            document.getElementById('input-end').value = rec.endTime;
+            document.getElementById('input-break').value = rec.breakMinutes;
+            document.getElementById('input-rate').value = rec.rate || '';
+            document.getElementById('input-note').value = rec.note || '';
+
+            document.getElementById('form-title').innerHTML = `
+                <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                Editando Jornada (${formatDateDisplay(rec.date)})
+            `;
+            document.getElementById('btn-submit-form').textContent = 'Actualizar Jornada';
+            document.getElementById('btn-cancel-edit').classList.remove('hidden');
+
+            updateFormPreview();
+            document.getElementById('shift-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function resetForm() {
+            document.getElementById('edit-id').value = '';
+            document.getElementById('input-date').value = getLocalTodayISO();
+            document.getElementById('input-start').value = '09:00';
+            document.getElementById('input-end').value = '17:00';
+            document.getElementById('input-break').value = '0';
+            document.getElementById('input-note').value = '';
+
+            const savedRate = localStorage.getItem(STORAGE_KEY_DEFAULT_RATE);
+            document.getElementById('input-rate').value = savedRate || '';
+
+            document.getElementById('form-title').innerHTML = `
+                <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                Registrar Jornada Manualmente
+            `;
+            document.getElementById('btn-submit-form').textContent = 'Guardar Jornada';
+            document.getElementById('btn-cancel-edit').classList.add('hidden');
+            updateFormPreview();
+        }
+
+        function deleteRecord(id) {
+            openConfirmModal(
+                'Eliminar registro',
+                '¿Deseas eliminar esta jornada laboral del historial? Esta acción no se puede deshacer.',
+                () => {
+                    records = records.filter(r => r.id !== id);
+                    saveRecordsToStorage();
+                    updateAll();
+                    showToast('Registro eliminado', 'info');
+                }
+            );
+        }
+
+        // ==========================================
+        // FILTROS, RENDERIZADO Y ESTADÍSTICAS
+        // ==========================================
+        function handleMonthPickerChange() {
+            document.getElementById('filter-period').value = 'custom_month';
+            renderRecords();
+        }
+
+        function getFilteredRecords() {
+            const filterType = document.getElementById('filter-period').value;
+            const todayISO = getLocalTodayISO();
+            const currentMonthPrefix = todayISO.slice(0, 7);
+            const weekStartISO = getStartOfCurrentWeekISO();
+            const customMonth = document.getElementById('filter-month-picker').value;
+
+            return records.filter(rec => {
+                if (filterType === 'today') return rec.date === todayISO;
+                if (filterType === 'week') return rec.date >= weekStartISO && rec.date <= todayISO;
+                if (filterType === 'month') return rec.date.startsWith(currentMonthPrefix);
+                if (filterType === 'custom_month' && customMonth) return rec.date.startsWith(customMonth);
+                return true; // 'all'
+            });
+        }
+
+        function updateAll() {
+            updateSummaryCards();
+            renderRecords();
+        }
+
+        function updateSummaryCards() {
+            const todayISO = getLocalTodayISO();
+            const weekStartISO = getStartOfCurrentWeekISO();
+            const currentMonthPrefix = todayISO.slice(0, 7);
+
+            let todayMins = 0;
+            let weekMins = 0;
+            let monthMins = 0;
+
+            records.forEach(rec => {
+                if (rec.date === todayISO) {
+                    todayMins += rec.netMinutes;
+                }
+                if (rec.date >= weekStartISO) {
+                    weekMins += rec.netMinutes;
+                }
+                if (rec.date.startsWith(currentMonthPrefix)) {
+                    monthMins += rec.netMinutes;
+                }
+            });
+
+            document.getElementById('stat-today-hours').textContent = formatDurationHuman(todayMins);
+            document.getElementById('stat-today-decimal').textContent = `${(todayMins / 60).toFixed(2)} hrs decimales`;
+
+            document.getElementById('stat-week-hours').textContent = formatDurationHuman(weekMins);
+            document.getElementById('stat-week-decimal').textContent = `${(weekMins / 60).toFixed(2)} hrs decimales`;
+
+            document.getElementById('stat-month-hours').textContent = formatDurationHuman(monthMins);
+            document.getElementById('stat-month-decimal').textContent = `${(monthMins / 60).toFixed(2)} hrs decimales`;
+        }
+
+        function renderRecords() {
+            const filtered = getFilteredRecords();
+            const tbody = document.getElementById('records-tbody');
+            const emptyState = document.getElementById('empty-state');
+
+            // Actualizar tarjeta de ganancia y total de la vista filtrada
+            const viewTotalMins = filtered.reduce((acc, r) => acc + r.netMinutes, 0);
+            const viewTotalPay = filtered.reduce((acc, r) => acc + (r.totalPay || 0), 0);
+
+            document.getElementById('stat-earnings').textContent = formatCurrencyARS(viewTotalPay);
+            document.getElementById('stat-filtered-hours').textContent = 
+                `Total vista: ${formatDurationHuman(viewTotalMins)} (${filtered.length} reg.)`;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map(rec => `
+                <tr class="hover:bg-slate-800/40 transition-colors group">
+                    <td class="py-3.5 px-4 sm:px-6 whitespace-nowrap font-medium text-slate-200">
+                        ${formatDateDisplay(rec.date)}
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs sm:text-sm text-slate-300">
+                        ${rec.startTime} → ${rec.endTime}
+                        ${rec.isOvernight ? '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">+1d</span>' : ''}
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-400">
+                        ${rec.breakMinutes > 0 ? `${rec.breakMinutes} min` : '—'}
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <span class="font-mono font-semibold text-cyan-400">${formatDurationHuman(rec.netMinutes)}</span>
+                        <span class="text-[11px] text-slate-500 ml-1">(${(rec.netMinutes / 60).toFixed(2)}h)</span>
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap font-mono text-xs sm:text-sm">
+                        ${rec.rate > 0 
+                            ? `<div class="text-emerald-400 font-semibold">${formatCurrencyARS(rec.totalPay)}</div>
+                               <div class="text-[11px] text-slate-500">${formatCurrencyARS(rec.rate)}/h</div>`
+                            : '<span class="text-slate-600">—</span>'
+                        }
+                    </td>
+                    <td class="py-3.5 px-4 max-w-[200px] truncate text-slate-300" title="${escapeHTML(rec.note || '')}">
+                        ${rec.note ? escapeHTML(rec.note) : '<span class="text-slate-600 italic">Sin nota</span>'}
+                    </td>
+                    <td class="py-3.5 px-4 sm:px-6 whitespace-nowrap text-right">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button onclick="editRecord('${rec.id}')" title="Editar"
+                                class="p-2 rounded-lg bg-slate-800/80 hover:bg-cyan-500/20 text-slate-400 hover:text-cyan-400 transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            </button>
+                            <button onclick="deleteRecord('${rec.id}')" title="Eliminar"
+                                class="p-2 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // ==========================================
+        // EXPORTAR CSV Y LIMPIAR DATOS
+        // ==========================================
+        function exportToCSV() {
+            const dataToExport = getFilteredRecords();
+            if (dataToExport.length === 0) {
+                showToast('No hay registros visibles para exportar', 'error');
+                return;
+            }
+
+            // BOM UTF-8 para que Excel abra acentos y símbolos correctamente
+            const BOM = '﻿';
+            const headers = [
+                'Fecha',
+                'Hora Entrada',
+                'Hora Salida',
+                'Descanso (min)',
+                'Horas Netas (HH:MM)',
+                'Horas Decimales',
+                'Tarifa por Hora (ARS)',
+                'Total Ganado (ARS)',
+                'Proyecto / Nota'
+            ];
+
+            const rows = dataToExport.map(r => [
+                r.date,
+                r.startTime,
+                r.endTime,
+                r.breakMinutes,
+                formatDurationHuman(r.netMinutes),
+                (r.netMinutes / 60).toFixed(2).replace('.', ','),
+                (r.rate || 0).toFixed(2).replace('.', ','),
+                (r.totalPay || 0).toFixed(2).replace('.', ','),
+                `"${(r.note || '').replace(/"/g, '""')}"`
+            ]);
+
+            const csvContent = BOM + [headers.join(';'), ...rows.map(e => e.join(';'))].join('
+');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `horas_laborales_${getLocalTodayISO()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast(`Exportados ${dataToExport.length} registros a CSV`, 'success');
+        }
+
+        function confirmClearAll() {
+            if (records.length === 0) {
+                showToast('El historial ya está vacío', 'info');
+                return;
+            }
+            openConfirmModal(
+                'Limpiar todo el historial',
+                `Se eliminarán permanentemente los ${records.length} registros almacenados en este navegador. Te recomendamos exportar a CSV antes de continuar.`,
+                () => {
+                    records = [];
+                    saveRecordsToStorage();
+                    updateAll();
+                    showToast('Todos los registros han sido eliminados', 'info');
+                }
+            );
+        }
+
+        // ==========================================
+        // COMPONENTES UI: MODAL Y NOTIFICACIONES TOAST
+        // ==========================================
+        function openConfirmModal(title, message, onConfirmCallback) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            const confirmBtn = document.getElementById('modal-confirm');
+            const cancelBtn = document.getElementById('modal-cancel');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                confirmBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            cancelBtn.onclick = cleanup;
+            confirmBtn.onclick = () => {
+                cleanup();
+                onConfirmCallback();
+            };
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-slate-900 border-emerald-500/50 text-emerald-300',
+                error: 'bg-slate-900 border-rose-500/50 text-rose-300',
+                info: 'bg-slate-900 border-cyan-500/50 text-cyan-300'
+            };
+
+            toast.className = `pointer-events-auto border ${styles[type] || styles.info} px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
